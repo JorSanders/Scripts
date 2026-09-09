@@ -41,3 +41,23 @@ Install a list on a new machine:
 brew bundle install --file=packages/Brewfile
 xargs sudo apt install -y < packages/apt-packages-wsl.txt
 ```
+
+## Podman instead of Docker
+
+WSL runs rootless podman, not Docker. Docker Desktop is installed on the
+Windows side with its WSL integration off, so the `docker` and
+`docker-compose` shims that PATH picks up from `/mnt/c` cannot run here.
+
+`podman-docker` puts podman behind `/usr/bin/docker`, which comes first
+in PATH, so projects that call `docker` and `docker compose` work
+unchanged. Two settings are needed on top of that, and `setup_podman`
+writes both, see `setup_podman --help`:
+
+```shell
+xargs sudo apt install -y < packages/apt-packages-wsl.txt
+setup_podman
+```
+
+Podman is not a drop-in in every respect. The host is
+`host.containers.internal`, where Docker calls it
+`host.docker.internal`.

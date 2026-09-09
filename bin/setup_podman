@@ -1,0 +1,144 @@
+#!/bin/sh
+
+usage() {
+    cat <<'EOF'
+Usage: setup_podman
+
+Configures rootless podman as the docker replacement on this machine, so
+projects that expect 'docker' and 'docker compose' work unchanged. Meant
+for WSL, where Docker Desktop's integration is off and the docker and
+docker-compose shims under /mnt/c cannot run.
+
+Install the packages first, they are in the apt list of this repo:
+
+    sudo apt install -y podman podman-docker docker-compose-v2
+
+Then this script:
+
+    1. Writes ~/.config/containers/containers.conf, pinning the compose
+       provider to the packaged compose plugin.
+    2. Writes ~/.config/containers/registries.conf, adding docker.io to
+       the search list for unqualified image names.
+    3. Enables the rootless podman socket, which compose talks to.
+    4. Creates /etc/containers/nodocker with sudo, which quiets the
+       "Emulate Docker CLI using podman" message on every docker call.
+
+Both config files carry a marker comment. A file without it was written
+by hand and is never overwritten, its settings are printed instead.
+
+Running the script again is a no-op.
+EOF
+}
+
+case "$1" in
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    -*)
+        echo "Unknown option '$1', see 'setup_podman --help'" >&2
+        exit 1
+        ;;
+esac
+
+if [ $# -gt 0 ]; then
+    echo "Expected no arguments, see 'setup_podman --help'" >&2
+    exit 1
+fi
+
+lib=$(dirname "$0")/lib
+
+"$lib/require_command" podman systemctl || exit 1
+
+docker_command=$(command -v docker)
+case "$docker_command" in
+    /usr/bin/docker) ;;
+    '')
+        echo "No 'docker' on PATH, install the podman-docker package" >&2
+        exit 1
+        ;;
+    *)
+        echo "'docker' on PATH is $docker_command, not podman's /usr/bin/docker" >&2
+        echo "Install the podman-docker package and put /usr/bin before it" >&2
+        exit 1
+        ;;
+esac
+
+compose_provider=/usr/libexec/docker/cli-plugins/docker-compose
+if [ ! -x "$compose_provider" ]; then
+    echo "No compose plugin at $compose_provider" >&2
+    echo "Install the docker-compose-v2 package" >&2
+    exit 1
+fi
+
+marker="# Written by setup_podman"
+
+containers_config=$(
+    cat <<EOF
+$marker
+# Without this podman looks for a compose provider on PATH and finds the
+# Docker Desktop shim under /mnt/c, which cannot run in WSL.
+[engine]
+compose_providers = ["$compose_provider"]
+compose_warning_logs = false
+EOF
+)
+
+registries_config=$(
+    cat <<EOF
+$marker
+# Debian based distributions ship podman without a search list, so the
+# unqualified image names in a compose file, like "mariadb:11.3.2", do
+# not resolve to anything.
+unqualified-search-registries = ["docker.io"]
+EOF
+)
+
+config_directory=$HOME/.config/containers
+
+write_config_file() {
+    config_file=$1
+    config_content=$2
+
+    if [ -f "$config_file" ] && ! grep -qF "$marker" "$config_file"; then
+        echo "$config_file was written by hand, left alone" >&2
+        echo "Merge these settings into it:" >&2
+        printf '%s\n' "$config_content" >&2
+        return 1
+    fi
+
+    if ! printf '%s\n' "$config_content" >"$config_file"; then
+        echo "Could not write $config_file" >&2
+        return 1
+    fi
+
+    echo "Wrote $config_file"
+}
+
+if ! mkdir -p "$config_directory"; then
+    echo "Could not create $config_directory" >&2
+    exit 1
+fi
+
+write_config_file "$config_directory/containers.conf" "$containers_config" || exit 1
+write_config_file "$config_directory/registries.conf" "$registries_config" || exit 1
+
+if ! systemctl --user enable --now podman.socket; then
+    echo "Could not enable podman.socket" >&2
+    echo "It needs a systemd user session, on WSL that is systemd=true in /etc/wsl.conf" >&2
+    exit 1
+fi
+
+echo "Enabled podman.socket"
+
+nodocker_file=/etc/containers/nodocker
+if [ -f "$nodocker_file" ]; then
+    exit 0
+fi
+
+if ! sudo touch "$nodocker_file"; then
+    echo "Could not create $nodocker_file, every docker call keeps warning" >&2
+    exit 0
+fi
+
+echo "Created $nodocker_file"

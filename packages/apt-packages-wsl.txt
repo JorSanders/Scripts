@@ -1,8 +1,11 @@
+docker-compose-v2
 exiftool
 ffmpeg
 gh
 imagemagick
 keychain
 parallel
+podman
+podman-docker
 wslu
 yq
