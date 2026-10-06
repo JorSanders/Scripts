@@ -7,10 +7,14 @@ Usage: cb
 Cleans up local git branches: deletes every local branch that has no
 branch of the same name on any remote.
 
+Also cleans up old worktrees: a worktree whose branch is deleted is
+removed first, and the leftover entries of worktree directories that no
+longer exist are pruned. A worktree with uncommitted changes, a locked
+worktree and the main worktree are left alone, and so is their branch.
+
 Runs 'git fetch --prune' first so the remote state is current, and stops
 when that fetch fails rather than deciding on stale refs. The currently
-checked out branch is never deleted, and branches checked out in other
-worktrees are skipped.
+checked out branch is never deleted.
 EOF
 }
 
@@ -44,22 +48,56 @@ fi
 
 current=$(git rev-parse --abbrev-ref HEAD) || exit 1
 
-# Branches checked out in a worktree, one refs/heads/... per line.
-in_worktrees=$(git worktree list --porcelain | awk '/^branch /{print substr($0, 8)}')
+# Drops the entries of worktrees whose directory is gone, so their branches
+# no longer count as checked out.
+git worktree prune
+
+# Prints "<flags> <path>" for the worktree that has branch $1 checked out,
+# where flags is "main" for the main worktree, "locked" for a locked one and
+# "-" otherwise. Prints nothing when no worktree has it checked out.
+worktree_of() {
+    git worktree list --porcelain | awk -v ref="refs/heads/$1" '
+        /^worktree / { path = substr($0, 10); n++; branch = ""; locked = 0 }
+        /^branch /   { branch = substr($0, 8) }
+        /^locked/    { locked = 1 }
+        /^$/         { check() }
+        END          { check() }
+        function check() {
+            if (branch != ref) return
+            print (n == 1 ? "main" : locked ? "locked" : "-") " " path
+            branch = ""
+        }'
+}
 
 git for-each-ref --format='%(refname:short)' refs/heads | while read -r branch; do
     [ "$branch" = "$current" ] && continue
-
-    if printf '%s\n' "$in_worktrees" | grep -Fxq "refs/heads/$branch"; then
-        echo "Skipping '$branch', it is checked out in a worktree"
-        continue
-    fi
 
     for remote in $(git remote); do
         if git rev-parse --verify --quiet "refs/remotes/$remote/$branch" >/dev/null; then
             continue 2
         fi
     done
+
+    worktree=$(worktree_of "$branch")
+    if [ -n "$worktree" ]; then
+        flags=${worktree%% *}
+        path=${worktree#* }
+        case "$flags" in
+            main)
+                echo "Skipping '$branch', it is checked out in the main worktree"
+                continue
+                ;;
+            locked)
+                echo "Skipping '$branch', it is checked out in locked worktree $path"
+                continue
+                ;;
+        esac
+        echo "Removing worktree $path of branch '$branch'"
+        if ! git worktree remove "$path"; then
+            echo "Skipping '$branch', could not remove worktree $path (uncommitted changes?)" >&2
+            continue
+        fi
+    fi
 
     git branch -D "$branch"
 done
