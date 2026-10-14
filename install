@@ -8,8 +8,8 @@ Installs these scripts into your shell rc file: adds bin/ and bin/local/
 to PATH and sources every file under profile/ and aliases/.
 
 [rc-file] defaults to ~/.zshrc when your shell is zsh, ~/.bashrc when it
-is bash, and ~/.profile otherwise. Running the script again is a no-op:
-the block is only added once.
+is bash, and ~/.profile otherwise. Running the script again replaces the
+existing block, so it fixes the paths after you move the repo.
 EOF
 }
 
@@ -41,10 +41,7 @@ if [ -z "$rc" ]; then
 fi
 
 marker="# Jor Scripts"
-if [ -f "$rc" ] && grep -qF "$marker" "$rc"; then
-    echo "Already installed in $rc"
-    exit 0
-fi
+end_marker="# End Jor Scripts"
 
 block=$(
     cat <<EOF
@@ -53,10 +50,51 @@ $marker
 export PATH="$scripts_dir/bin:$scripts_dir/bin/local:\$PATH"
 for f in "$scripts_dir"/profile/*; do . "\$f"; done
 for f in "$scripts_dir"/aliases/*; do . "\$f"; done
+$end_marker
 EOF
 )
 
-if ! printf '%s\n' "$block" >>"$rc"; then
+new_rc=$(mktemp) || {
+    echo "Could not create a temporary file" >&2
+    exit 1
+}
+trap 'rm -f "$new_rc"' EXIT
+
+if [ -f "$rc" ]; then
+    # Blocks from before the end marker existed are recognised by their lines
+    if grep -qxF "$end_marker" "$rc"; then
+        has_end_marker=1
+    else
+        has_end_marker=0
+    fi
+
+    # Drops an existing block, including the blank line before it
+    if ! awk -v marker="$marker" -v end_marker="$end_marker" -v has_end_marker="$has_end_marker" '
+        $0 == marker { held = 0; skipping = 1; next }
+        skipping && has_end_marker { if ($0 == end_marker) skipping = 0; next }
+        skipping && /^(export PATH=.*bin\/local|for f in )/ { next }
+        { skipping = 0 }
+        held { print ""; held = 0 }
+        $0 == "" { held = 1; next }
+        { print }
+        END { if (held) print "" }
+    ' "$rc" >"$new_rc"; then
+        echo "Could not read $rc" >&2
+        exit 1
+    fi
+fi
+
+if ! printf '%s\n' "$block" >>"$new_rc"; then
+    echo "Could not write to $new_rc" >&2
+    exit 1
+fi
+
+if [ -f "$rc" ] && cmp -s "$new_rc" "$rc"; then
+    echo "Already up to date in $rc"
+    exit 0
+fi
+
+if ! cat "$new_rc" >"$rc"; then
     echo "Could not write to $rc" >&2
     exit 1
 fi
