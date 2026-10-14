@@ -18,6 +18,14 @@ replaces the old block with the new paths:
 ./install
 ```
 
+## Logo on shell start
+
+Every interactive shell starts by printing the jor.dev wordmark from my
+[brand repo](https://github.com/JorSanders/brand/blob/main/logo/wordmark.svg)
+as plain ASCII line art, see `profile/logo`. I traced the outline from the
+SVG by hand on a 100 column grid, so it needs 100 columns and stays quiet
+in a narrower terminal. No colors, so it looks the same everywhere.
+
 ## Packages
 
 `packages/` holds the packages I installed by hand, one list per machine,

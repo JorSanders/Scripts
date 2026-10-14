@@ -1,0 +1,26 @@
+#!/bin/sh
+
+# Prints the jor.dev wordmark when an interactive shell starts. Traced by
+# hand from https://github.com/JorSanders/brand/blob/main/logo/wordmark.svg
+# as plain ASCII line art, 100 columns wide.
+
+case $- in
+    *i*) ;;
+    *) return ;;
+esac
+
+if [ "${COLUMNS:-100}" -lt 100 ]; then
+    return
+fi
+
+printf '%s\n' \
+    '       _______                                                      ___' \
+    '       |_   _|                                                     |  |' \
+    '         |  |     _______     ______ ____                    ______|  |     _______    ____     ____' \
+    '         |  |    /  ___  \    |     |/    \                 /  ____|  |    /  ___  \   \  \     /  /' \
+    '         |  |   /  /   \  \   |__   | __   |               /  /    |  |   /  /   \  \   \  \   /  /' \
+    ' ____    |  |  |  |     |  |    |  |/  \__|               |  |     |  |  |  |_____|  |  \  \   /  /' \
+    ' |  |    |  |  |  |     |  |    |  |             ___      |  |     |  |  |   ________|   \  \ /  /' \
+    '  \  \__/  /    \  \___/  /   __|  |__          /   \      \  \____|  |   \  \_____      \  \/   /' \
+    '   \______/      \_______/   |________|         \___/       \_________|    \______/       \_____/' \
+    ''
