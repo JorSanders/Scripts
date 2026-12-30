@@ -26,3 +26,5 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Biome's JSON formatting conflicts with Prettier's; keep Prettier
           VALIDATE_BIOME_FORMAT: false
+          # It rejects "repo" and "README", which I use on purpose
+          VALIDATE_NATURAL_LANGUAGE: false
