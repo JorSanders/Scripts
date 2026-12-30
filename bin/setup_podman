@@ -15,13 +15,13 @@ Install the packages first, they are in the apt list of this repo:
 
 Then this script:
 
-    1. Writes ~/.config/containers/containers.conf, pinning the compose
-       provider to the packaged compose plugin.
-    2. Writes ~/.config/containers/registries.conf, adding docker.io to
-       the search list for unqualified image names.
-    3. Enables the rootless podman socket, which compose talks to.
-    4. Creates /etc/containers/nodocker with sudo, which quiets the
-       "Emulate Docker CLI using podman" message on every docker call.
+    1.  Writes ~/.config/containers/containers.conf, pinning the compose
+        provider to the packaged compose plugin.
+    2.  Writes ~/.config/containers/registries.conf, adding docker.io to
+        the search list for unqualified image names.
+    3.  Enables the rootless podman socket, which compose talks to.
+    4.  Creates /etc/containers/nodocker with sudo, which quiets the
+        "Emulate Docker CLI using podman" message on every docker call.
 
 Both config files carry a marker comment. A file without it was written
 by hand and is never overwritten, its settings are printed instead.
